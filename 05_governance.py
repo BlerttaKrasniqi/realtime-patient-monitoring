@@ -16,14 +16,17 @@
 # COMMAND ----------
 
 # MAGIC %sql
-# MAGIC CREATE TABLE IF NOT EXISTS project.pii_access_list (
+# MAGIC CREATE TABLE IF NOT EXISTS capstone_five.project.pii_access_list (
 # MAGIC   user_email STRING NOT NULL,
 # MAGIC   reason     STRING,
 # MAGIC   added_ts   TIMESTAMP
 # MAGIC ) COMMENT 'Users allowed to see unmasked patient PII';
 # MAGIC
-# MAGIC INSERT INTO project.pii_access_list VALUES
-# MAGIC   ('gresa.nuredini@genpact.com', 'Data owner - ingestion', current_timestamp());
+# MAGIC MERGE INTO capstone_five.project.pii_access_list t
+# MAGIC USING (SELECT 'gresa.nuredini@genpact.com' AS user_email, 'Data owner - ingestion' AS reason) s
+# MAGIC ON lower(t.user_email) = lower(s.user_email)
+# MAGIC WHEN NOT MATCHED THEN
+# MAGIC   INSERT (user_email, reason, added_ts) VALUES (s.user_email, s.reason, current_timestamp());
 
 # COMMAND ----------
 
@@ -33,17 +36,21 @@
 # COMMAND ----------
 
 # MAGIC %sql
-# MAGIC CREATE TABLE IF NOT EXISTS project.pii_access_list (
-# MAGIC   user_email STRING NOT NULL,
-# MAGIC   reason     STRING,
-# MAGIC   added_ts   TIMESTAMP
-# MAGIC ) COMMENT 'Users allowed to see unmasked patient PII';
+# MAGIC CREATE OR REPLACE FUNCTION capstone_five.project.mask_pii(value STRING)
+# MAGIC RETURNS STRING
+# MAGIC COMMENT 'Real value only for users in pii_access_list, otherwise REDACTED'
+# MAGIC RETURN CASE
+# MAGIC   WHEN EXISTS (SELECT 1 FROM capstone_five.project.pii_access_list
+# MAGIC                WHERE lower(trim(user_email)) = lower(current_user())) THEN value
+# MAGIC   ELSE '***REDACTED***' END;
 # MAGIC
-# MAGIC MERGE INTO project.pii_access_list t
-# MAGIC USING (SELECT 'gresa.nuredini@genpact.com' AS user_email, 'Data owner - ingestion' AS reason) s
-# MAGIC ON lower(t.user_email) = lower(s.user_email)
-# MAGIC WHEN NOT MATCHED THEN
-# MAGIC   INSERT (user_email, reason, added_ts) VALUES (s.user_email, s.reason, current_timestamp());
+# MAGIC CREATE OR REPLACE FUNCTION capstone_five.project.mask_ssn(value STRING)
+# MAGIC RETURNS STRING
+# MAGIC COMMENT 'Only last 4 SSN digits unless user is in pii_access_list'
+# MAGIC RETURN CASE
+# MAGIC   WHEN EXISTS (SELECT 1 FROM capstone_five.project.pii_access_list
+# MAGIC                WHERE lower(trim(user_email)) = lower(current_user())) THEN value
+# MAGIC   ELSE concat('***-**-', right(value, 4)) END;
 
 # COMMAND ----------
 
@@ -87,24 +94,19 @@
 
 # %sql
 # GRANT USE CATALOG ON CATALOG capstone_five TO `gresa.nuredini@genpact.com`;
-# GRANT USE CATALOG ON CATALOG capstone_five TO `<virender.email>@genpact.com`;
+# GRANT USE CATALOG ON CATALOG capstone_five TO `<virender>@genpact.com`;
 
-# GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA bronze TO `gresa.nuredini@genpact.com`;
-# GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA silver TO `gresa.nuredini@genpact.com`;
-# GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA gold   TO `gresa.nuredini@genpact.com`;
-# GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA bronze TO `<virender.email>@genpact.com`;
-# GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA silver TO `<virender.email>@genpact.com`;
-# GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA gold   TO `<virender.email>@genpact.com`;
+# GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.bronze TO `gresa.nuredini@genpact.com`;
+# GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.silver TO `gresa.nuredini@genpact.com`;
+# GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.gold   TO `gresa.nuredini@genpact.com`;
 
-# GRANT USE SCHEMA ON SCHEMA project TO `gresa.nuredini@genpact.com`;
-# GRANT USE SCHEMA ON SCHEMA project TO `<virender.email>@genpact.com`;
-# GRANT READ VOLUME, WRITE VOLUME ON VOLUME project.landing     TO `gresa.nuredini@genpact.com`;
-# GRANT READ VOLUME, WRITE VOLUME ON VOLUME project.checkpoints TO `gresa.nuredini@genpact.com`;
-# GRANT READ VOLUME, WRITE VOLUME ON VOLUME project.landing     TO `<virender.email>@genpact.com`;
-# GRANT READ VOLUME, WRITE VOLUME ON VOLUME project.checkpoints TO `<virender.email>@genpact.com`;
+# -- Virender: read-only on gold (dashboard / alert consumer) = least privilege
+# GRANT USE SCHEMA, SELECT ON SCHEMA capstone_five.gold TO `<virender>@genpact.com`;
 
-# GRANT SELECT ON TABLE project.pii_access_list TO `gresa.nuredini@genpact.com`;
-# GRANT SELECT ON TABLE project.pii_access_list TO `<virender.email>@genpact.com`;
+# GRANT USE SCHEMA ON SCHEMA capstone_five.project TO `gresa.nuredini@genpact.com`;
+# GRANT READ VOLUME, WRITE VOLUME ON VOLUME capstone_five.project.landing     TO `gresa.nuredini@genpact.com`;
+# GRANT READ VOLUME, WRITE VOLUME ON VOLUME capstone_five.project.checkpoints TO `gresa.nuredini@genpact.com`;
+# GRANT SELECT ON TABLE capstone_five.project.pii_access_list TO `gresa.nuredini@genpact.com`;
 
 # COMMAND ----------
 
