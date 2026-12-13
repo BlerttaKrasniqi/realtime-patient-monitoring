@@ -23,7 +23,7 @@
 # MAGIC ) COMMENT 'Users allowed to see unmasked patient PII';
 # MAGIC
 # MAGIC MERGE INTO capstone_five.project.pii_access_list t
-# MAGIC USING (SELECT 'gresa.nuredini@genpact.com' AS user_email, 'Data owner - ingestion' AS reason) s
+# MAGIC USING (SELECT 'Gresa.Nuredini@genpact.com' AS user_email, 'Data owner - ingestion' AS reason) s
 # MAGIC ON lower(t.user_email) = lower(s.user_email)
 # MAGIC WHEN NOT MATCHED THEN
 # MAGIC   INSERT (user_email, reason, added_ts) VALUES (s.user_email, s.reason, current_timestamp());
@@ -92,21 +92,24 @@
 
 # COMMAND ----------
 
-# %sql
-# GRANT USE CATALOG ON CATALOG capstone_five TO `gresa.nuredini@genpact.com`;
-# GRANT USE CATALOG ON CATALOG capstone_five TO `<virender>@genpact.com`;
+gre
 
-# GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.bronze TO `gresa.nuredini@genpact.com`;
-# GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.silver TO `gresa.nuredini@genpact.com`;
-# GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.gold   TO `gresa.nuredini@genpact.com`;
+# COMMAND ----------
 
-# -- Virender: read-only on gold (dashboard / alert consumer) = least privilege
-# GRANT USE SCHEMA, SELECT ON SCHEMA capstone_five.gold TO `<virender>@genpact.com`;
-
-# GRANT USE SCHEMA ON SCHEMA capstone_five.project TO `gresa.nuredini@genpact.com`;
-# GRANT READ VOLUME, WRITE VOLUME ON VOLUME capstone_five.project.landing     TO `gresa.nuredini@genpact.com`;
-# GRANT READ VOLUME, WRITE VOLUME ON VOLUME capstone_five.project.checkpoints TO `gresa.nuredini@genpact.com`;
-# GRANT SELECT ON TABLE capstone_five.project.pii_access_list TO `gresa.nuredini@genpact.com`;
+# MAGIC %sql
+# MAGIC
+# MAGIC GRANT USE CATALOG ON CATALOG capstone_five TO `Gresa.Nuredini@genpact.com`;
+# MAGIC GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.bronze TO `Gresa.Nuredini@genpact.com`;
+# MAGIC GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.silver TO `Gresa.Nuredini@genpact.com`;
+# MAGIC GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.gold   TO `Gresa.Nuredini@genpact.com`;
+# MAGIC GRANT USE SCHEMA ON SCHEMA capstone_five.project TO `Gresa.Nuredini@genpact.com`;
+# MAGIC GRANT READ VOLUME, WRITE VOLUME ON VOLUME capstone_five.project.landing     TO `Gresa.Nuredini@genpact.com`;
+# MAGIC GRANT READ VOLUME, WRITE VOLUME ON VOLUME capstone_five.project.checkpoints TO `Gresa.Nuredini@genpact.com`;
+# MAGIC GRANT SELECT ON TABLE capstone_five.project.pii_access_list TO `Gresa.Nuredini@genpact.com`;
+# MAGIC
+# MAGIC
+# MAGIC GRANT USE CATALOG ON CATALOG capstone_five TO `Virender.Negi@genpact.com`;
+# MAGIC GRANT USE SCHEMA, SELECT ON SCHEMA capstone_five.gold TO `Virender.Negi@genpact.com`;
 
 # COMMAND ----------
 
@@ -154,3 +157,13 @@
 # MAGIC ALTER STREAMING TABLE   capstone_five.silver.vitals     SET TAGS ('domain' = 'clinical', 'contains_phi' = 'true', 'layer' = 'silver');
 # MAGIC ALTER STREAMING TABLE   capstone_five.gold.anomalies    SET TAGS ('domain' = 'clinical', 'contains_phi' = 'true', 'layer' = 'gold');
 # MAGIC ALTER MATERIALIZED VIEW capstone_five.gold.vitals_1min  SET TAGS ('domain' = 'clinical', 'layer' = 'gold');
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC -- Data lineage (table -> table)
+# MAGIC SELECT DISTINCT source_table_full_name AS source, target_table_full_name AS target, entity_type
+# MAGIC FROM system.access.table_lineage
+# MAGIC WHERE (source_table_catalog = 'capstone_five' OR target_table_catalog = 'capstone_five')
+# MAGIC   AND source_table_full_name IS NOT NULL AND target_table_full_name IS NOT NULL
+# MAGIC ORDER BY source, target;
