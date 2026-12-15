@@ -1,0 +1,135 @@
+{
+  "datasets": [
+    {
+      "name": "b5e406e5",
+      "displayName": "kpis",
+      "queryLines": [
+        "SELECT\r\n",
+        "  (SELECT count(*)                    FROM capstone_five.gold.patient_status)                       AS patients_monitored,\r\n",
+        "  (SELECT count_if(status = 'ALERT')  FROM capstone_five.gold.patient_status)                       AS patients_in_alert,\r\n",
+        "  (SELECT count(*)                    FROM capstone_five.gold.anomalies\r\n",
+        "     WHERE detected_ts >= current_timestamp() - INTERVAL 1 HOUR)                                     AS anomalies_last_hour,\r\n",
+        "  (SELECT count_if(severity = 'HIGH') FROM capstone_five.gold.anomalies\r\n",
+        "     WHERE detected_ts >= current_timestamp() - INTERVAL 1 HOUR)                                     AS high_severity_last_hour"
+      ]
+    },
+    {
+      "name": "f6735dca",
+      "displayName": "patient_status_board",
+      "queryLines": [
+        "SELECT patient_id, gender, age, heart_rate, glucose, spo2, last_reading_ts, status\r\n",
+        "FROM capstone_five.gold.patient_status\r\n",
+        "ORDER BY CASE WHEN status = 'ALERT' THEN 0 ELSE 1 END, last_reading_ts DESC"
+      ]
+    },
+    {
+      "name": "e121cce3",
+      "displayName": "anomalies_over_time",
+      "queryLines": [
+        "SELECT date_trunc('MINUTE', ts) AS minute, alert_type, count(*) AS anomalies\r\n",
+        "FROM capstone_five.gold.anomalies\r\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "9594ec16",
+      "displayName": "anomalies_by_type",
+      "queryLines": [
+        "SELECT alert_type, severity, count(*) AS anomalies\r\n",
+        "FROM capstone_five.gold.anomalies\r\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "185fd234",
+      "displayName": "vitals_trend",
+      "queryLines": [
+        "SELECT minute_start, patient_id, avg_hr, max_hr, avg_glucose, min_spo2\r\n",
+        "FROM capstone_five.gold.vitals_1min"
+      ]
+    },
+    {
+      "name": "1b3cc494",
+      "displayName": "reconciliation",
+      "queryLines": [
+        "SELECT b.n AS bronze_rows, s.n AS silver_rows, q.n AS quarantine_rows,\r\n",
+        "       b.n - s.n - q.n AS unaccounted_rows\r\n",
+        "FROM (SELECT count(*) n FROM capstone_five.bronze.vitals) b,\r\n",
+        "     (SELECT count(*) n FROM capstone_five.silver.vitals) s,\r\n",
+        "     (SELECT count(*) n FROM capstone_five.silver.vitals_quarantine) q"
+      ]
+    },
+    {
+      "name": "f534c57e",
+      "displayName": "freshness",
+      "queryLines": [
+        "SELECT max(_ingest_ts)                                                    AS last_ingest,\r\n",
+        "       timestampdiff(MINUTE, max(_ingest_ts), current_timestamp())        AS minutes_since_last_ingest,\r\n",
+        "       round(avg(timestampdiff(SECOND, to_timestamp(ts), _ingest_ts)), 1) AS avg_ingest_latency_sec\r\n",
+        "FROM capstone_five.bronze.vitals\r\n",
+        "WHERE _ingest_ts >= current_timestamp() - INTERVAL 1 DAY"
+      ]
+    },
+    {
+      "name": "c3b63889",
+      "displayName": "throughput",
+      "queryLines": [
+        "SELECT date_trunc('MINUTE', _ingest_ts) AS minute, count(*) AS rows_ingested\r\n",
+        "FROM capstone_five.bronze.vitals\r\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "3305322b",
+      "displayName": "quarantine_reasons",
+      "queryLines": [
+        "SELECT rule, count(*) AS rows_rejected\r\n",
+        "FROM capstone_five.silver.vitals_quarantine\r\n",
+        "LATERAL VIEW explode(failed_rules) t AS rule\r\n",
+        "GROUP BY rule"
+      ]
+    },
+    {
+      "name": "d60c0752",
+      "displayName": "expectations",
+      "queryLines": [
+        "SELECT x.name AS rule,\r\n",
+        "       sum(x.passed_records) AS passed,\r\n",
+        "       sum(x.failed_records) AS failed\r\n",
+        "FROM capstone_five.project.c5_pipeline_event_log e\r\n",
+        "LATERAL VIEW explode(\r\n",
+        "  from_json(e.details:flow_progress.data_quality.expectations,\r\n",
+        "            'array<struct<name:string,dataset:string,passed_records:bigint,failed_records:bigint>>')\r\n",
+        ") t AS x\r\n",
+        "WHERE e.event_type = 'flow_progress'\r\n",
+        "GROUP BY x.name"
+      ]
+    },
+    {
+      "name": "6946a511",
+      "displayName": "pipeline_runs",
+      "queryLines": [
+        "SELECT timestamp                                   AS event_time,\r\n",
+        "       origin.update_id                            AS update_id,\r\n",
+        "       details:update_progress.state::string       AS state\r\n",
+        "FROM capstone_five.project.c5_pipeline_event_log\r\n",
+        "WHERE event_type = 'update_progress'\r\n",
+        "  AND details:update_progress.state::string IN ('COMPLETED', 'FAILED', 'CANCELED')\r\n",
+        "ORDER BY timestamp DESC"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "5b96f8b4",
+      "displayName": "Untitled page",
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}
