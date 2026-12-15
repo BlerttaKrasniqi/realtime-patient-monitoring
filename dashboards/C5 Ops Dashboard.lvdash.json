@@ -1,0 +1,828 @@
+{
+  "datasets": [
+    {
+      "name": "b5e406e5",
+      "displayName": "kpis",
+      "queryLines": [
+        "SELECT\r\n",
+        "  (SELECT count(*)                    FROM capstone_five.gold.patient_status)                       AS patients_monitored,\r\n",
+        "  (SELECT count_if(status = 'ALERT')  FROM capstone_five.gold.patient_status)                       AS patients_in_alert,\r\n",
+        "  (SELECT count(*)                    FROM capstone_five.gold.anomalies\r\n",
+        "     WHERE detected_ts >= current_timestamp() - INTERVAL 1 HOUR)                                     AS anomalies_last_hour,\r\n",
+        "  (SELECT count_if(severity = 'HIGH') FROM capstone_five.gold.anomalies\r\n",
+        "     WHERE detected_ts >= current_timestamp() - INTERVAL 1 HOUR)                                     AS high_severity_last_hour"
+      ]
+    },
+    {
+      "name": "f6735dca",
+      "displayName": "patient_status_board",
+      "queryLines": [
+        "SELECT patient_id, gender, age, heart_rate, glucose, spo2, last_reading_ts, status\r\n",
+        "FROM capstone_five.gold.patient_status\r\n",
+        "ORDER BY CASE WHEN status = 'ALERT' THEN 0 ELSE 1 END, last_reading_ts DESC"
+      ]
+    },
+    {
+      "name": "e121cce3",
+      "displayName": "anomalies_over_time",
+      "queryLines": [
+        "SELECT date_trunc('MINUTE', ts) AS minute, alert_type, count(*) AS anomalies\r\n",
+        "FROM capstone_five.gold.anomalies\r\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "9594ec16",
+      "displayName": "anomalies_by_type",
+      "queryLines": [
+        "SELECT alert_type, severity, count(*) AS anomalies\r\n",
+        "FROM capstone_five.gold.anomalies\r\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "185fd234",
+      "displayName": "vitals_trend",
+      "queryLines": [
+        "SELECT minute_start, patient_id, avg_hr, max_hr, avg_glucose, min_spo2\r\n",
+        "FROM capstone_five.gold.vitals_1min"
+      ]
+    },
+    {
+      "name": "1b3cc494",
+      "displayName": "reconciliation",
+      "queryLines": [
+        "SELECT b.n AS bronze_rows, s.n AS silver_rows, q.n AS quarantine_rows,\r\n",
+        "       b.n - s.n - q.n AS unaccounted_rows\r\n",
+        "FROM (SELECT count(*) n FROM capstone_five.bronze.vitals) b,\r\n",
+        "     (SELECT count(*) n FROM capstone_five.silver.vitals) s,\r\n",
+        "     (SELECT count(*) n FROM capstone_five.silver.vitals_quarantine) q"
+      ]
+    },
+    {
+      "name": "f534c57e",
+      "displayName": "freshness",
+      "queryLines": [
+        "SELECT max(_ingest_ts)                                                    AS last_ingest,\r\n",
+        "       timestampdiff(MINUTE, max(_ingest_ts), current_timestamp())        AS minutes_since_last_ingest,\r\n",
+        "       round(avg(timestampdiff(SECOND, to_timestamp(ts), _ingest_ts)), 1) AS avg_ingest_latency_sec\r\n",
+        "FROM capstone_five.bronze.vitals\r\n",
+        "WHERE _ingest_ts >= current_timestamp() - INTERVAL 1 DAY"
+      ]
+    },
+    {
+      "name": "c3b63889",
+      "displayName": "throughput",
+      "queryLines": [
+        "SELECT date_trunc('MINUTE', _ingest_ts) AS minute, count(*) AS rows_ingested\r\n",
+        "FROM capstone_five.bronze.vitals\r\n",
+        "GROUP BY ALL"
+      ]
+    },
+    {
+      "name": "3305322b",
+      "displayName": "quarantine_reasons",
+      "queryLines": [
+        "SELECT rule, count(*) AS rows_rejected\r\n",
+        "FROM capstone_five.silver.vitals_quarantine\r\n",
+        "LATERAL VIEW explode(failed_rules) t AS rule\r\n",
+        "GROUP BY rule"
+      ]
+    },
+    {
+      "name": "d60c0752",
+      "displayName": "expectations",
+      "queryLines": [
+        "SELECT x.name AS rule,\r\n",
+        "       sum(x.passed_records) AS passed,\r\n",
+        "       sum(x.failed_records) AS failed\r\n",
+        "FROM capstone_five.project.c5_pipeline_event_log e\r\n",
+        "LATERAL VIEW explode(\r\n",
+        "  from_json(e.details:flow_progress.data_quality.expectations,\r\n",
+        "            'array<struct<name:string,dataset:string,passed_records:bigint,failed_records:bigint>>')\r\n",
+        ") t AS x\r\n",
+        "WHERE e.event_type = 'flow_progress'\r\n",
+        "GROUP BY x.name"
+      ]
+    },
+    {
+      "name": "6946a511",
+      "displayName": "pipeline_runs",
+      "queryLines": [
+        "SELECT timestamp                                   AS event_time,\r\n",
+        "       origin.update_id                            AS update_id,\r\n",
+        "       details:update_progress.state::string       AS state\r\n",
+        "FROM capstone_five.project.c5_pipeline_event_log\r\n",
+        "WHERE event_type = 'update_progress'\r\n",
+        "  AND details:update_progress.state::string IN ('COMPLETED', 'FAILED', 'CANCELED')\r\n",
+        "ORDER BY timestamp DESC"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "5b96f8b4",
+      "displayName": "Patient monitoring",
+      "layout": [
+        {
+          "widget": {
+            "name": "patients-monitored",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "b5e406e5",
+                  "fields": [
+                    {
+                      "name": "sum(patients_monitored)",
+                      "expression": "SUM(`patients_monitored`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Patients monitored",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(patients_monitored)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "b2964f48",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "b5e406e5",
+                  "fields": [
+                    {
+                      "name": "sum(patients_in_alert)",
+                      "expression": "SUM(`patients_in_alert`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Patients in ALERT\n<p>&nbsp;</p>\n\n<p>&nbsp;</p>\n",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(patients_in_alert)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "live-patient-status-board",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "f6735dca",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "patient_id",
+                      "expression": "`patient_id`"
+                    },
+                    {
+                      "name": "gender",
+                      "expression": "`gender`"
+                    },
+                    {
+                      "name": "heart_rate",
+                      "expression": "`heart_rate`"
+                    },
+                    {
+                      "name": "age",
+                      "expression": "`age`"
+                    },
+                    {
+                      "name": "glucose",
+                      "expression": "`glucose`"
+                    },
+                    {
+                      "name": "spo2",
+                      "expression": "`spo2`"
+                    },
+                    {
+                      "name": "last_reading_ts",
+                      "expression": "`last_reading_ts`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Live patient status board",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "status"
+                  },
+                  {
+                    "fieldName": "patient_id"
+                  },
+                  {
+                    "fieldName": "gender"
+                  },
+                  {
+                    "fieldName": "heart_rate"
+                  },
+                  {
+                    "fieldName": "age"
+                  },
+                  {
+                    "fieldName": "glucose"
+                  },
+                  {
+                    "fieldName": "spo2"
+                  },
+                  {
+                    "fieldName": "last_reading_ts"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "anomalies-over-time",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "e121cce3",
+                  "fields": [
+                    {
+                      "name": "alert_type",
+                      "expression": "`alert_type`"
+                    },
+                    {
+                      "name": "monthly(minute)",
+                      "expression": "DATE_TRUNC(\"MONTH\", `minute`)"
+                    },
+                    {
+                      "name": "sum(anomalies)",
+                      "expression": "SUM(`anomalies`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Anomalies over time",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "monthly(minute)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(anomalies)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "alert_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "anomalies-by-type-severity",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "9594ec16",
+                  "fields": [
+                    {
+                      "name": "alert_type",
+                      "expression": "`alert_type`"
+                    },
+                    {
+                      "name": "sum(anomalies)",
+                      "expression": "SUM(`anomalies`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "`Anomalies by type & severity`.",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 4
+                  }
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "alert_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(anomalies)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "5f28f65d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "185fd234",
+                  "fields": [
+                    {
+                      "name": "monthly(minute_start)",
+                      "expression": "DATE_TRUNC(\"MONTH\", `minute_start`)"
+                    },
+                    {
+                      "name": "avg(avg_hr)",
+                      "expression": "AVG(`avg_hr`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "monthly(minute_start)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(avg_hr)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 24,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "patient1",
+            "queries": [
+              {
+                "name": "dashboards/01f1f8a4258716a288e2128e23e2e9dc/datasets/01f1f8a563521ca5a6a1585bcca793dd_patient_id",
+                "query": {
+                  "datasetName": "185fd234",
+                  "fields": [
+                    {
+                      "name": "patient_id",
+                      "expression": "`patient_id`"
+                    },
+                    {
+                      "name": "patient_id_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1f8a4258716a288e2128e23e2e9dc/datasets/01f1f8a4eba21d35a1e3f48dc0f6b8d1_patient_id",
+                "query": {
+                  "datasetName": "f6735dca",
+                  "fields": [
+                    {
+                      "name": "patient_id",
+                      "expression": "`patient_id`"
+                    },
+                    {
+                      "name": "patient_id_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Patient",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "patient_id",
+                    "queryName": "dashboards/01f1f8a4258716a288e2128e23e2e9dc/datasets/01f1f8a563521ca5a6a1585bcca793dd_patient_id"
+                  },
+                  {
+                    "fieldName": "patient_id",
+                    "queryName": "dashboards/01f1f8a4258716a288e2128e23e2e9dc/datasets/01f1f8a4eba21d35a1e3f48dc0f6b8d1_patient_id"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 30,
+            "width": 4,
+            "height": 1
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "d60f8556",
+      "displayName": "Pipeline operations",
+      "layout": [
+        {
+          "widget": {
+            "name": "rows-ingested-per-minute",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "c3b63889",
+                  "fields": [
+                    {
+                      "name": "monthly(minute)",
+                      "expression": "DATE_TRUNC(\"MONTH\", `minute`)"
+                    },
+                    {
+                      "name": "sum(rows_ingested)",
+                      "expression": "SUM(`rows_ingested`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Rows ingested per minute",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "monthly(minute)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(rows_ingested)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "quarantine-reasons",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3305322b",
+                  "fields": [
+                    {
+                      "name": "rule",
+                      "expression": "`rule`"
+                    },
+                    {
+                      "name": "sum(rows_rejected)",
+                      "expression": "SUM(`rows_rejected`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Quarantine reasons",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "rule",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(rows_rejected)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "data-quality-expectations-event-log",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d60c0752",
+                  "fields": [
+                    {
+                      "name": "rule",
+                      "expression": "`rule`"
+                    },
+                    {
+                      "name": "passed",
+                      "expression": "`passed`"
+                    },
+                    {
+                      "name": "failed",
+                      "expression": "`failed`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Data-quality expectations (from event log)",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "rule"
+                  },
+                  {
+                    "fieldName": "passed"
+                  },
+                  {
+                    "fieldName": "failed"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "pipeline-runs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "6946a511",
+                  "fields": [
+                    {
+                      "name": "event_time",
+                      "expression": "`event_time`"
+                    },
+                    {
+                      "name": "update_id",
+                      "expression": "`update_id`"
+                    },
+                    {
+                      "name": "state",
+                      "expression": "`state`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Pipeline runs",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "event_time"
+                  },
+                  {
+                    "fieldName": "update_id"
+                  },
+                  {
+                    "fieldName": "state"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}
