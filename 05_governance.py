@@ -10,24 +10,21 @@
 
 # COMMAND ----------
 
-# %sql
-# -- Engineers: build & run
-# GRANT USE CATALOG ON CATALOG capstone_five TO `c5_engineers`;
-# GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.bronze TO `c5_engineers`;
-# GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.silver TO `c5_engineers`;
-# GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.gold   TO `c5_engineers`;
-# GRANT USE SCHEMA, SELECT ON SCHEMA capstone_five.project TO `c5_engineers`;
-# GRANT READ VOLUME, WRITE VOLUME ON VOLUME capstone_five.project.landing     TO `c5_engineers`;
-# GRANT READ VOLUME, WRITE VOLUME ON VOLUME capstone_five.project.checkpoints TO `c5_engineers`;
-
-# -- Analysts (dashboard / alert viewers): GOLD only = least privilege
-# GRANT USE CATALOG ON CATALOG capstone_five TO `c5_analysts`;
-# GRANT USE SCHEMA, SELECT ON SCHEMA capstone_five.gold TO `c5_analysts`;
-# GRANT SELECT ON TABLE capstone_five.project.c5_pipeline_event_log TO `c5_analysts`;
-
-# -- Fallback until groups exist (individuals)
-# -- GRANT USE CATALOG ON CATALOG capstone_five TO `gresa.nuredini@genpact.com`;
-# -- ...same lines with the individual emails...
+# MAGIC %sql
+# MAGIC -- Least privilege, individual principals (workspace admin cannot create account groups)
+# MAGIC -- Engineer (Gresa): builds and runs the pipeline
+# MAGIC GRANT USE CATALOG ON CATALOG capstone_five TO `gresa.nuredini@genpact.com`;
+# MAGIC GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.bronze TO `gresa.nuredini@genpact.com`;
+# MAGIC GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.silver TO `gresa.nuredini@genpact.com`;
+# MAGIC GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.gold   TO `gresa.nuredini@genpact.com`;
+# MAGIC GRANT USE SCHEMA, SELECT ON SCHEMA capstone_five.project TO `gresa.nuredini@genpact.com`;
+# MAGIC GRANT EXECUTE ON FUNCTION capstone_five.project.mask_pii TO `gresa.nuredini@genpact.com`;
+# MAGIC GRANT EXECUTE ON FUNCTION capstone_five.project.mask_ssn TO `gresa.nuredini@genpact.com`;
+# MAGIC GRANT READ VOLUME, WRITE VOLUME ON VOLUME capstone_five.project.landing     TO `gresa.nuredini@genpact.com`;
+# MAGIC GRANT READ VOLUME, WRITE VOLUME ON VOLUME capstone_five.project.checkpoints TO `gresa.nuredini@genpact.com`;
+# MAGIC -- Analyst (Virender): gold only. Uncomment when his exact login is known
+# MAGIC -- GRANT USE CATALOG ON CATALOG capstone_five TO `<virender_login>`;
+# MAGIC -- GRANT USE SCHEMA, SELECT ON SCHEMA capstone_five.gold TO `<virender_login>`;
 
 # COMMAND ----------
 
@@ -60,6 +57,13 @@
 # COMMAND ----------
 
 # MAGIC %sql
+# MAGIC -- Now in the access list -> same query shows real values
+# MAGIC SELECT current_user() AS me, capstone_five.project.can_see_pii() AS can_see_pii;
+# MAGIC SELECT patient_id, first_name, last_name, ssn, address FROM capstone_five.bronze.dim_patients LIMIT 5;
+
+# COMMAND ----------
+
+# MAGIC %sql
 # MAGIC DELETE FROM capstone_five.project.pii_access_list WHERE lower(user_email) = lower(current_user());
 
 # COMMAND ----------
@@ -70,3 +74,16 @@
 # MAGIC WHERE (source_table_catalog = 'capstone_five' OR target_table_catalog = 'capstone_five')
 # MAGIC   AND source_table_full_name IS NOT NULL AND target_table_full_name IS NOT NULL
 # MAGIC ORDER BY source, target;
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SHOW GRANTS ON SCHEMA capstone_five.gold;
+# MAGIC SHOW GRANTS ON SCHEMA capstone_five.bronze;
+# MAGIC
+# MAGIC SELECT schema_name, table_name, tag_name, tag_value
+# MAGIC FROM capstone_five.information_schema.table_tags
+# MAGIC ORDER BY schema_name, table_name, tag_name;
+# MAGIC
+# MAGIC SELECT table_schema, table_name, column_name, mask_name
+# MAGIC FROM capstone_five.information_schema.column_masks;
