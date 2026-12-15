@@ -23,9 +23,9 @@
 # MAGIC GRANT EXECUTE ON FUNCTION capstone_five.project.mask_ssn TO `gresa.nuredini@genpact.com`;
 # MAGIC GRANT READ VOLUME, WRITE VOLUME ON VOLUME capstone_five.project.landing     TO `gresa.nuredini@genpact.com`;
 # MAGIC GRANT READ VOLUME, WRITE VOLUME ON VOLUME capstone_five.project.checkpoints TO `gresa.nuredini@genpact.com`;
-# MAGIC -- Analyst (Virender): gold only. Uncomment when his exact login is known
-# MAGIC -- GRANT USE CATALOG ON CATALOG capstone_five TO `<virender_login>`;
-# MAGIC -- GRANT USE SCHEMA, SELECT ON SCHEMA capstone_five.gold TO `<virender_login>`;
+# MAGIC -- Analyst (Virender): gold only
+# MAGIC GRANT USE CATALOG ON CATALOG capstone_five TO `virender.negi@genpact.com`;
+# MAGIC GRANT USE SCHEMA, SELECT ON SCHEMA capstone_five.gold TO `virender.negi@genpact.com`;
 
 # COMMAND ----------
 

@@ -4,9 +4,14 @@
       "name": "b5e406e5",
       "displayName": "kpis",
       "queryLines": [
+        "-- Active patients = devices that reported within 1 hour of the latest reading (excludes patients from older simulator runs)\r\n",
+        "WITH active AS (\r\n",
+        "  SELECT * FROM capstone_five.gold.patient_status\r\n",
+        "  WHERE last_reading_ts >= (SELECT max(last_reading_ts) FROM capstone_five.gold.patient_status) - INTERVAL 1 HOUR\r\n",
+        ")\r\n",
         "SELECT\r\n",
-        "  (SELECT count(*)                    FROM capstone_five.gold.patient_status)                       AS patients_monitored,\r\n",
-        "  (SELECT count_if(status = 'ALERT')  FROM capstone_five.gold.patient_status)                       AS patients_in_alert,\r\n",
+        "  (SELECT count(*)                    FROM active)                                                  AS patients_monitored,\r\n",
+        "  (SELECT count_if(status = 'ALERT')  FROM active)                                                  AS patients_in_alert,\r\n",
         "  (SELECT count(*)                    FROM capstone_five.gold.anomalies\r\n",
         "     WHERE detected_ts >= current_timestamp() - INTERVAL 1 HOUR)                                     AS anomalies_last_hour,\r\n",
         "  (SELECT count_if(severity = 'HIGH') FROM capstone_five.gold.anomalies\r\n",
@@ -19,6 +24,7 @@
       "queryLines": [
         "SELECT patient_id, gender, age, heart_rate, glucose, spo2, last_reading_ts, status\r\n",
         "FROM capstone_five.gold.patient_status\r\n",
+        "WHERE last_reading_ts >= (SELECT max(last_reading_ts) FROM capstone_five.gold.patient_status) - INTERVAL 1 HOUR\r\n",
         "ORDER BY CASE WHEN status = 'ALERT' THEN 0 ELSE 1 END, last_reading_ts DESC"
       ]
     },
