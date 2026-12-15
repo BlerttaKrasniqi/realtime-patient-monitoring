@@ -17,7 +17,8 @@
 # MAGIC GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.bronze TO `gresa.nuredini@genpact.com`;
 # MAGIC GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.silver TO `gresa.nuredini@genpact.com`;
 # MAGIC GRANT USE SCHEMA, SELECT, MODIFY, CREATE TABLE, CREATE MATERIALIZED VIEW ON SCHEMA capstone_five.gold   TO `gresa.nuredini@genpact.com`;
-# MAGIC GRANT USE SCHEMA, SELECT ON SCHEMA capstone_five.project TO `gresa.nuredini@genpact.com`;
+# MAGIC GRANT USE SCHEMA, SELECT, CREATE TABLE ON SCHEMA capstone_five.project TO `gresa.nuredini@genpact.com`;
+# MAGIC
 # MAGIC GRANT EXECUTE ON FUNCTION capstone_five.project.mask_pii TO `gresa.nuredini@genpact.com`;
 # MAGIC GRANT EXECUTE ON FUNCTION capstone_five.project.mask_ssn TO `gresa.nuredini@genpact.com`;
 # MAGIC GRANT READ VOLUME, WRITE VOLUME ON VOLUME capstone_five.project.landing     TO `gresa.nuredini@genpact.com`;
