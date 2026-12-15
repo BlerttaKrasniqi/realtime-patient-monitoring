@@ -59,7 +59,8 @@
 
 # COMMAND ----------
 
-DELETE FROM capstone_five.project.pii_access_list WHERE lower(user_email) = lower(current_user());
+# MAGIC %sql
+# MAGIC DELETE FROM capstone_five.project.pii_access_list WHERE lower(user_email) = lower(current_user());
 
 # COMMAND ----------
 
